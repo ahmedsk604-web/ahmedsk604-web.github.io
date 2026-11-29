@@ -723,7 +723,7 @@ body {
     <section id="tab-workers" class="tab-pane" style="display:none;">
 
       <!-- بطاقة إدارة حسابات مراقبي العمل والمديرين -->
-      <div class="card" style="border:1.5px solid #bfdbfe; background:#f8fafc;">
+      <div id="userAccountsManagementCard" class="card" style="border:1.5px solid #bfdbfe; background:#f8fafc;">
         <div class="card-header" style="border-bottom-color:#dbeafe;">
           <div style="display:flex; align-items:center; gap:8px;">
             <div class="card-title" style="color:#1e40af;">🔑 حسابات مراقبي العمل والإدارة</div>
@@ -1174,6 +1174,7 @@ let workers = defaultWorkers.map((w, idx) => ({
 
 let dbRecords = [];
 let deletedRecordIds = new Set();
+let deletedWorkerNames = new Set();
 let selectedWorkerNames = new Set();
 
 // إعدادات المزامنة السحابية الفورية التلقائية بين جميع الحسابات والحاسبات والهواتف (Triple-Broker 24/7 MQTT over WSS Retained Sync)
@@ -1499,6 +1500,7 @@ function mergeCloudPayload(payload) {
   if (changed) {
     localStorage.setItem("attendance_db", JSON.stringify(dbRecords));
     localStorage.setItem("attendance_deleted_ids", JSON.stringify(Array.from(deletedRecordIds)));
+    localStorage.setItem("attendance_deleted_worker_names", JSON.stringify(Array.from(deletedWorkerNames)));
     localStorage.setItem("workers_db", JSON.stringify(workers));
     localStorage.setItem("users_db", JSON.stringify(systemUsers));
     renderRecords();
@@ -1523,6 +1525,7 @@ function buildCurrentSyncPayload() {
     updatedAt: Date.now(),
     records: dbRecords,
     deletedIds: Array.from(deletedRecordIds),
+    deletedWorkerNames: Array.from(deletedWorkerNames),
     workers: workers,
     users: systemUsers
   };
@@ -1741,6 +1744,14 @@ function canDeleteRecord() {
   return r === 'admin' || r === 'manager' || u === 'بلال' || u.includes('بلال') || d.includes('بلال');
 }
 
+function canManageWorkers() {
+  if (!currentUser) return false;
+  const u = (currentUser.username || '').trim();
+  const d = (currentUser.displayName || '').trim();
+  const r = (currentUser.role || '').trim();
+  return r === 'admin' || r === 'manager' || u === 'بلال' || u.includes('بلال') || d.includes('بلال');
+}
+
 function isAdmin() {
   return currentUser && currentUser.role === "admin";
 }
@@ -1815,38 +1826,44 @@ function toggleWorkerSlide() {
 // دمج الأسماء الافتراضية مع أي بيانات مخزنة لضمان وجود الـ 31 عامل دائماً
 function ensureDefaultWorkersLoaded() {
   try {
+    const savedDeletedWorkers = JSON.parse(localStorage.getItem('attendance_deleted_worker_names') || '[]');
+    deletedWorkerNames = new Set(savedDeletedWorkers.map(s => String(s).trim()));
+
     const storedRaw = localStorage.getItem('workers_db');
     let storedList = storedRaw ? JSON.parse(storedRaw) : [];
-    // تصفية أي اسم تجريبي قديم مثل "أحمد علي"
-    storedList = storedList.filter(w => w && w.name && w.name !== 'أحمد علي');
+    storedList = storedList.filter(w => w && w.name && w.name !== 'أحمد علي' && !deletedWorkerNames.has(w.name.trim()));
 
     const map = new Map();
-    // نضع الـ 31 عامل الأساسيين أولاً بالترتيب الرسمي
     defaultWorkers.forEach((def, idx) => {
-      map.set(def.name.trim(), {
-        id: (idx + 1).toString(),
-        name: def.name.trim(),
-        role: def.role,
-        adminOnly: false
-      });
+      const defName = def.name.trim();
+      if (!deletedWorkerNames.has(defName)) {
+        map.set(defName, {
+          id: (idx + 1).toString(),
+          name: defName,
+          role: def.role,
+          adminOnly: false
+        });
+      }
     });
-    // نضيف أي عمال جدد أضافهم المدير يدوياً
     storedList.forEach(w => {
       const key = w.name.trim();
-      if (!map.has(key)) {
-        map.set(key, {
-          id: w.id || Date.now().toString(),
-          name: key,
-          role: w.role || 'عامل',
-          adminOnly: !!w.adminOnly
-        });
-      } else if (w.role && w.role !== 'عامل') {
-        map.get(key).role = w.role;
+      if (!deletedWorkerNames.has(key)) {
+        if (!map.has(key)) {
+          map.set(key, {
+            id: w.id || Date.now().toString(),
+            name: key,
+            role: w.role || 'عامل',
+            adminOnly: !!w.adminOnly
+          });
+        } else if (w.role && w.role !== 'عامل') {
+          map.get(key).role = w.role;
+        }
       }
     });
 
     workers = Array.from(map.values());
     localStorage.setItem('workers_db', JSON.stringify(workers));
+    localStorage.setItem('attendance_deleted_worker_names', JSON.stringify(Array.from(deletedWorkerNames)));
   } catch (e) {
     console.warn("Storage merge error:", e);
   }
@@ -1924,10 +1941,13 @@ function applyUserPermissionsUI() {
     badge.textContent = `${icon} ${currentUser.displayName || currentUser.username} (${roleLabel})`;
   }
   const btnAddWorkerTop = document.getElementById('btnAddWorkerTop');
-  if (btnAddWorkerTop) btnAddWorkerTop.style.display = isAdmin() ? 'inline-flex' : 'none';
+  if (btnAddWorkerTop) btnAddWorkerTop.style.display = canManageWorkers() ? 'inline-flex' : 'none';
 
   const navWorkersBtn = document.getElementById('navWorkersBtn');
-  if (navWorkersBtn) navWorkersBtn.style.display = isAdmin() ? 'flex' : 'none';
+  if (navWorkersBtn) navWorkersBtn.style.display = canManageWorkers() ? 'flex' : 'none';
+
+  const userAccountsCard = document.getElementById('userAccountsManagementCard');
+  if (userAccountsCard) userAccountsCard.style.display = isAdmin() ? 'block' : 'none';
 
   const btnBatchApprove = document.getElementById('btnBatchApprove');
   if (btnBatchApprove) btnBatchApprove.style.display = isApprovalManager() ? 'inline-flex' : 'none';
@@ -1973,6 +1993,12 @@ function initApp() {
   } catch (e) {
     deletedRecordIds = new Set();
   }
+  try {
+    const savedDeletedWorkers = JSON.parse(localStorage.getItem('attendance_deleted_worker_names')) || [];
+    deletedWorkerNames = new Set(savedDeletedWorkers.map(s => String(s).trim()));
+  } catch (e) {
+    deletedWorkerNames = new Set();
+  }
 
   try {
     dbRecords = (JSON.parse(localStorage.getItem('attendance_db')) || []).filter(
@@ -1995,7 +2021,10 @@ function initApp() {
 
 // إعادة الضبط اليدوي لقائمة الـ 31 عامل
 function syncDefaultWorkersConfirm() {
+  if (!canManageWorkers()) return alert('عذراً، هذه الصلاحية للمدير وبلال طلال فقط!');
   if (!confirm("هل تريد تثبيت وتحديث قائمة الـ 31 عامل الرسمية بصفاتهم ومسمياتهم الوظيفية المعتمدة؟")) return;
+  deletedWorkerNames.clear();
+  localStorage.removeItem('attendance_deleted_worker_names');
   localStorage.removeItem('workers_db');
   ensureDefaultWorkersLoaded();
   renderWorkerCheckboxes();
@@ -2016,7 +2045,7 @@ function renderWorkerCheckboxes() {
   let html = '';
 
   workers.forEach((w, idx) => {
-    if (w.adminOnly && !isAdmin()) return;
+    if (w.adminOnly && !canManageWorkers()) return;
     const wName = (w.name || '').toLowerCase();
     const wRole = (w.role || '').toLowerCase();
 
@@ -2110,6 +2139,7 @@ function updateSelectedCount() {
 
 // إضافة موظف جديد عبر الـ Modal
 function openAddWorkerModal() {
+  if (!canManageWorkers()) return alert('عذراً، إضافة الموظفين من صلاحية المدير وبلال طلال فقط!');
   document.getElementById('modalWorkerName').value = '';
   document.getElementById('modalWorkerRole').value = '';
   document.getElementById('modalAdminOnly').checked = false;
@@ -2122,18 +2152,30 @@ function closeAddWorkerModal() {
 }
 
 function confirmAddWorker() {
+  if (!canManageWorkers()) return alert('عذراً، إضافة الموظفين من صلاحية المدير وبلال طلال فقط!');
   const name = document.getElementById('modalWorkerName').value.trim();
   const role = document.getElementById('modalWorkerRole').value.trim() || 'عامل';
   const adminOnly = document.getElementById('modalAdminOnly').checked;
 
   if (!name) return alert('يرجى كتابة اسم الموظف أولاً!');
 
-  workers.push({ 
-    id: Date.now().toString(), 
-    name, 
-    role, 
-    adminOnly 
-  });
+  if (deletedWorkerNames.has(name)) {
+    deletedWorkerNames.delete(name);
+    localStorage.setItem('attendance_deleted_worker_names', JSON.stringify(Array.from(deletedWorkerNames)));
+  }
+
+  const existing = workers.find(w => w.name.trim() === name);
+  if (existing) {
+    existing.role = role;
+    existing.adminOnly = adminOnly;
+  } else {
+    workers.push({ 
+      id: Date.now().toString(), 
+      name, 
+      role, 
+      adminOnly 
+    });
+  }
   localStorage.setItem('workers_db', JSON.stringify(workers));
   selectedWorkerNames.add(name);
   renderWorkerCheckboxes();
@@ -2142,11 +2184,13 @@ function confirmAddWorker() {
   pushToCloud();
 
   closeAddWorkerModal();
-  alert(`✅ تم إضافة الموظف (${name}) - [${role}] ومزامنته سحابياً!`);
+  document.getElementById('modalWorkerName').value = '';
+  alert(`✅ تم إضافة الموظف (${name}) - [${role}] ومزامنته سحابياً بنجاح!`);
 }
 
 // تعديل موظف عبر Modal
 function openEditWorkerModal(id) {
+  if (!canManageWorkers()) return alert('عذراً، تعديل بيانات الموظفين من صلاحية المدير وبلال طلال فقط!');
   const w = workers.find(item => item.id == id);
   if (!w) return;
   document.getElementById('editWorkerId').value = w.id;
@@ -2160,6 +2204,7 @@ function closeEditWorkerModal() {
 }
 
 function confirmEditWorker() {
+  if (!canManageWorkers()) return alert('عذراً، تعديل بيانات الموظفين من صلاحية المدير وبلال طلال فقط!');
   const id = document.getElementById('editWorkerId').value;
   const newName = document.getElementById('editWorkerName').value.trim();
   const newRole = document.getElementById('editWorkerRole').value.trim() || 'عامل';
@@ -2168,6 +2213,10 @@ function confirmEditWorker() {
 
   const w = workers.find(item => item.id == id);
   if (w) {
+    if (w.name.trim() !== newName && deletedWorkerNames.has(newName)) {
+      deletedWorkerNames.delete(newName);
+      localStorage.setItem('attendance_deleted_worker_names', JSON.stringify(Array.from(deletedWorkerNames)));
+    }
     w.name = newName;
     w.role = newRole;
   }
@@ -2220,14 +2269,22 @@ function renderWorkersDirectory() {
 }
 
 function deleteWorker(id, name) {
-  if (!isAdmin()) return alert('عذراً، هذه الصلاحية للمدير فقط!');
+  if (!canManageWorkers()) return alert('عذراً، حذف الموظفين من صلاحية المدير وبلال طلال فقط!');
   if (!confirm(`هل أنت متأكد من حذف الموظف (${name}) من النظام؟`)) return;
-  workers = workers.filter(w => w.id != id);
+  const trimmed = (name || '').trim();
+  workers = workers.filter(w => w.id != id && w.name.trim() !== trimmed);
+  if (trimmed) {
+    deletedWorkerNames.add(trimmed);
+    localStorage.setItem('attendance_deleted_worker_names', JSON.stringify(Array.from(deletedWorkerNames)));
+  }
   localStorage.setItem('workers_db', JSON.stringify(workers));
+  selectedWorkerNames.delete(name);
+  selectedWorkerNames.delete(trimmed);
   renderWorkersDirectory();
   renderWorkerCheckboxes();
   renderSummary();
   pushToCloud();
+  alert(`🗑️ تم حذف الموظف (${name}) ومزامنته سحابياً بنجاح!`);
 }
 
 // إدارة حسابات مراقبي العمل والمديرين
@@ -3623,7 +3680,7 @@ function renderSummary() {
 
 // التنقل بين التبويبات السفلية
 function switchNavTab(tabName) {
-  if (tabName === 'workers' && !isAdmin()) return;
+  if (tabName === 'workers' && !canManageWorkers()) return;
   document.querySelectorAll('.tab-pane').forEach(el => el.style.display = 'none');
   document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
 
@@ -4467,6 +4524,12 @@ window.addEventListener('DOMContentLoaded', async () => {
     deletedRecordIds = new Set(savedDeleted.map(String));
   } catch (e) {
     deletedRecordIds = new Set();
+  }
+  try {
+    const savedDeletedWorkers = JSON.parse(localStorage.getItem('attendance_deleted_worker_names')) || [];
+    deletedWorkerNames = new Set(savedDeletedWorkers.map(s => String(s).trim()));
+  } catch (e) {
+    deletedWorkerNames = new Set();
   }
   try {
     dbRecords = (JSON.parse(localStorage.getItem('attendance_db')) || []).filter(
