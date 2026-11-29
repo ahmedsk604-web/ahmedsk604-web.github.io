@@ -576,16 +576,44 @@ body {
       </div>
     </section>
 
-    <!-- التبويب 2: السجلات العامة -->
+    <!-- التبويب 2: السجلات العامة والأرشيف -->
     <section id="tab-records" class="tab-pane" style="display:none;">
       <div class="card">
         <div class="card-header" style="flex-wrap:wrap; gap:8px;">
-          <div class="card-title">📋 السجلات والعمليات</div>
+          <div class="card-title">📋 السجلات والأرشيف الشهري</div>
           <div style="display:flex; gap:6px; flex-wrap:wrap;">
-            <button class="btn btn-primary btn-sm" onclick="printAllFilteredRecords()" style="background:#1e40af;">🖨️ طباعة الكل</button>
-            <button class="btn btn-primary btn-sm" onclick="exportAllFilteredToPdf()" style="background:#0f766e;">📄 تصدير الكل PDF</button>
+            <button class="btn btn-primary btn-sm" onclick="printAllFilteredRecords()" style="background:#1e40af;">🖨️ طباعة السجلات الحالية</button>
+            <button class="btn btn-primary btn-sm" onclick="exportAllFilteredToPdf()" style="background:#0f766e;">📄 تصدير PDF</button>
             <button class="btn btn-success btn-sm" onclick="exportToExcel()">📥 تصدير Excel</button>
           </div>
+        </div>
+
+        <!-- أزرار التبديل الفوري بين جدول الدورة الحالية والأرشيف الشامل -->
+        <div style="display:flex; background:#f1f5f9; padding:4px; border-radius:12px; margin-bottom:12px; gap:6px; border:1.5px solid #cbd5e1;">
+          <button type="button" id="viewModeCurrentBtn" class="btn btn-sm" onclick="setRecordsViewMode('current_cycle')" style="flex:1; font-weight:800; font-size:13px; border-radius:10px; background:#1e40af; color:#ffffff; border:none; padding:10px 12px; display:flex; align-items:center; justify-content:center; gap:6px; cursor:pointer; transition:all 0.2s; box-shadow:0 2px 4px rgba(30,64,175,0.25);">
+            <span>📅 جدول الدورة الشهرية الحالية</span>
+            <span id="currentCycleBadge" style="background:rgba(255,255,255,0.25); font-size:11px; padding:2px 8px; border-radius:6px; font-weight:700;">(20 إلى 20)</span>
+          </button>
+          <button type="button" id="viewModeArchiveBtn" class="btn btn-sm" onclick="setRecordsViewMode('archive')" style="flex:1; font-weight:800; font-size:13px; border-radius:10px; background:transparent; color:#475569; border:none; padding:10px 12px; display:flex; align-items:center; justify-content:center; gap:6px; cursor:pointer; transition:all 0.2s;">
+            <span>📂 أرشيف الإجازات الشامل</span>
+            <span id="archiveCountBadge" style="background:#e2e8f0; color:#334155; font-size:11px; padding:2px 8px; border-radius:6px; font-weight:700;">(كافة التواريخ)</span>
+          </button>
+        </div>
+
+        <!-- شريط توضيحي لحالة العرض النشطة والتواريخ -->
+        <div id="viewModeBanner" style="background:#eff6ff; border:1.5px solid #bfdbfe; border-radius:12px; padding:10px 14px; margin-bottom:14px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+          <div style="display:flex; align-items:center; gap:8px;">
+            <span id="viewModeBannerIcon" style="font-size:22px;">📅</span>
+            <div>
+              <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                <span id="viewModeBannerTitle" style="font-weight:800; color:#1e40af; font-size:13px;">جدول الدورة الشهرية الحالية:</span>
+                <span id="viewModeBannerDates" style="font-weight:700; color:#0f172a; font-size:13px; background:#dbeafe; padding:2px 8px; border-radius:6px;">من 20 إلى 20</span>
+                <span id="viewModeBannerCount" style="font-size:11px; font-weight:800; background:#16a34a; color:#fff; padding:2px 8px; border-radius:6px;">0 حركة</span>
+              </div>
+              <div id="viewModeBannerSubtitle" style="font-size:11px; color:#64748b; margin-top:3px;">يظهر في هذا الجدول فقط حركات الشهر الحالي (من يوم 20 إلى يوم 20 الشهر القادم). الحركات السابقة محفوظة بأمان في الأرشيف.</div>
+            </div>
+          </div>
+          <div id="viewModeBannerAction"></div>
         </div>
 
         <!-- كشف إحصائيات الموظفين (الغيابات والإجازات والزمنيات) - خاص ببلال والمدير فقط -->
@@ -602,6 +630,16 @@ body {
           </div>
 
           <div id="workersStatsContent" style="display:none; margin-top:14px; border-top:1px dashed #e2e8f0; padding-top:12px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; background:#f8fafc; padding:8px 12px; border-radius:8px; border:1px solid #e2e8f0; flex-wrap:wrap; gap:6px;">
+              <span style="font-size:12px; font-weight:800; color:#1e293b; display:flex; align-items:center; gap:5px;">
+                <span>📊 نطاق احتساب الإحصائيات:</span>
+                <span id="statsScopeBadge" style="color:#2563eb; font-weight:700;">(حسب الدورة الحالية 20 إلى 20)</span>
+              </span>
+              <div style="display:flex; gap:6px;">
+                <button type="button" id="statsScopeCurrentBtn" class="btn btn-sm" onclick="setStatsScope('current')" style="padding:4px 10px; font-size:11px; font-weight:800; border-radius:6px; background:#1e40af; color:#fff; border:1px solid #1e40af; cursor:pointer;">الدورة الحالية</button>
+                <button type="button" id="statsScopeAllBtn" class="btn btn-sm" onclick="setStatsScope('all')" style="padding:4px 10px; font-size:11px; font-weight:800; border-radius:6px; background:#f1f5f9; color:#475569; border:1px solid #cbd5e1; cursor:pointer;">الأرشيف الشامل (الكل)</button>
+              </div>
+            </div>
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
               <input type="text" id="statsSearchInput" class="app-input" placeholder="🔍 ابحث عن اسم موظف في الإحصائيات..." style="flex:1; min-width:200px;" oninput="renderWorkersStatsTable()">
               <button class="btn btn-light btn-sm" onclick="exportWorkersStatsExcel()" style="border:1px solid #cbd5e1; font-weight:700;">📥 تصدير الإحصائيات Excel</button>
@@ -634,11 +672,32 @@ body {
             </select>
           </div>
 
-          <div class="form-row" style="margin-bottom:8px;">
-            <div><label class="input-label">من تاريخ</label><input type="date" id="filterFrom" class="app-input" onchange="renderRecords()"></div>
-            <div><label class="input-label">إلى تاريخ</label><input type="date" id="filterTo" class="app-input" onchange="renderRecords()"></div>
+          <!-- فلتر الأيام والتواريخ -->
+          <div style="margin-top:10px; padding-top:10px; border-top:1px dashed #cbd5e1;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; flex-wrap:wrap; gap:6px;">
+              <span style="font-size:12px; font-weight:800; color:#0f172a; display:flex; align-items:center; gap:6px;">
+                <span>📅 فلتر بالأيام (تحديد فترة معينة):</span>
+                <span id="activeFilterBadge" style="font-size:11px; font-weight:700; color:#2563eb; background:#eff6ff; padding:2px 8px; border-radius:6px; border:1px solid #bfdbfe;">الدورة الحالية</span>
+              </span>
+              <span id="recordsFilteredCountLabel" style="font-size:11px; font-weight:700; color:#475569;"></span>
+            </div>
+
+            <!-- أزرار الاختيار السريع للأيام -->
+            <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;">
+              <button type="button" class="btn btn-light btn-sm" onclick="setQuickDatePreset('today')" style="padding:4px 9px; font-size:11px; font-weight:700; border:1px solid #cbd5e1; background:#fff; border-radius:6px; cursor:pointer;">🎯 اليوم</button>
+              <button type="button" class="btn btn-light btn-sm" onclick="setQuickDatePreset('yesterday_today')" style="padding:4px 9px; font-size:11px; font-weight:700; border:1px solid #cbd5e1; background:#fff; border-radius:6px; cursor:pointer;">🎯 أمس واليوم</button>
+              <button type="button" class="btn btn-light btn-sm" onclick="setQuickDatePreset('last7')" style="padding:4px 9px; font-size:11px; font-weight:700; border:1px solid #cbd5e1; background:#fff; border-radius:6px; cursor:pointer;">🎯 آخر 7 أيام</button>
+              <button type="button" class="btn btn-light btn-sm" onclick="setQuickDatePreset('current_cycle')" style="padding:4px 9px; font-size:11px; font-weight:700; border:1px solid #93c5fd; background:#eff6ff; color:#1e40af; border-radius:6px; cursor:pointer;">📅 دورة 20 الحالية</button>
+              <button type="button" class="btn btn-light btn-sm" onclick="setQuickDatePreset('prev_cycle')" style="padding:4px 9px; font-size:11px; font-weight:700; border:1px solid #cbd5e1; background:#fff; border-radius:6px; cursor:pointer;">📅 دورة 20 السابقة</button>
+              <button type="button" class="btn btn-light btn-sm" onclick="setQuickDatePreset('all')" style="padding:4px 9px; font-size:11px; font-weight:700; border:1px solid #cbd5e1; background:#fff; color:#0f766e; border-radius:6px; cursor:pointer;">📂 كل التواريخ (الأرشيف)</button>
+            </div>
+
+            <div class="form-row" style="margin-bottom:8px;">
+              <div><label class="input-label">من يوم (تاريخ البدء)</label><input type="date" id="filterFrom" class="app-input" onchange="onDateFilterInputChanged()"></div>
+              <div><label class="input-label">إلى يوم (تاريخ الانتهاء)</label><input type="date" id="filterTo" class="app-input" onchange="onDateFilterInputChanged()"></div>
+            </div>
+            <button type="button" class="btn btn-light btn-sm" style="width:100%; font-weight:700;" onclick="clearFilters()">🔄 إعادة ضبط التصفية</button>
           </div>
-          <button class="btn btn-light btn-sm" style="width:100%;" onclick="clearFilters()">إلغاء التصفية وإظهار الكل</button>
         </div>
 
         <!-- شريط اختيار وطباعة مجموعة سجلات سوة -->
@@ -1926,7 +1985,7 @@ function initApp() {
   renderWorkerCheckboxes();
   renderWorkersDirectory();
   renderUsersDirectory();
-  renderRecords();
+  setRecordsViewMode('current_cycle');
   renderSummary();
 
   // بدء المزامنة السحابية الفورية بين الهاتف والحاسبة
@@ -2642,6 +2701,261 @@ async function saveData(actionMode = false) {
   }
 }
 
+// =========================================================================
+// نظام الدورات الشهرية (من يوم 20 إلى يوم 20 الشهر القادم) والأرشيف الشامل
+// =========================================================================
+let currentRecordsViewMode = 'current_cycle'; // 'current_cycle' (الافتراضي: دورة 20 إلى 20) | 'archive' (الأرشيف الشامل)
+let currentStatsScope = 'current'; // 'current' (إحصائيات الدورة الحالية) | 'all' (إحصائيات الأرشيف الشامل)
+
+function getMonthlyCycleRange(refDate = new Date()) {
+  const d = new Date(refDate);
+  const year = d.getFullYear();
+  const month = d.getMonth(); // 0-based
+  const day = d.getDate();
+
+  let startYear, startMonth, endYear, endMonth;
+  if (day >= 20) {
+    startYear = year;
+    startMonth = month;
+    const nextDate = new Date(year, month + 1, 1);
+    endYear = nextDate.getFullYear();
+    endMonth = nextDate.getMonth();
+  } else {
+    const prevDate = new Date(year, month - 1, 1);
+    startYear = prevDate.getFullYear();
+    startMonth = prevDate.getMonth();
+    endYear = year;
+    endMonth = month;
+  }
+
+  const pad = n => String(n).padStart(2, '0');
+  const startDate = `${startYear}-${pad(startMonth + 1)}-20`;
+  const endDate = `${endYear}-${pad(endMonth + 1)}-20`;
+  return { startDate, endDate };
+}
+
+function getPreviousMonthlyCycleRange(refDate = new Date()) {
+  const d = new Date(refDate);
+  const curr = getMonthlyCycleRange(d);
+  const startParts = curr.startDate.split('-');
+  const prevRef = new Date(Number(startParts[0]), Number(startParts[1]) - 2, 15);
+  return getMonthlyCycleRange(prevRef);
+}
+
+function setRecordsViewMode(mode) {
+  currentRecordsViewMode = mode;
+  const currentBtn = document.getElementById('viewModeCurrentBtn');
+  const archiveBtn = document.getElementById('viewModeArchiveBtn');
+  const banner = document.getElementById('viewModeBanner');
+  const bannerIcon = document.getElementById('viewModeBannerIcon');
+  const bannerTitle = document.getElementById('viewModeBannerTitle');
+  const bannerDates = document.getElementById('viewModeBannerDates');
+  const bannerSubtitle = document.getElementById('viewModeBannerSubtitle');
+  const bannerAction = document.getElementById('viewModeBannerAction');
+  const fFrom = document.getElementById('filterFrom');
+  const fTo = document.getElementById('filterTo');
+  const activeFilterBadge = document.getElementById('activeFilterBadge');
+
+  const currCycle = getMonthlyCycleRange();
+
+  if (mode === 'current_cycle') {
+    if (currentBtn) {
+      currentBtn.style.background = '#1e40af';
+      currentBtn.style.color = '#ffffff';
+      currentBtn.style.boxShadow = '0 2px 4px rgba(30,64,175,0.25)';
+    }
+    if (archiveBtn) {
+      archiveBtn.style.background = 'transparent';
+      archiveBtn.style.color = '#475569';
+      archiveBtn.style.boxShadow = 'none';
+    }
+    if (banner) {
+      banner.style.background = '#eff6ff';
+      banner.style.borderColor = '#bfdbfe';
+    }
+    if (bannerIcon) bannerIcon.textContent = '📅';
+    if (bannerTitle) {
+      bannerTitle.textContent = 'جدول الدورة الشهرية الحالية:';
+      bannerTitle.style.color = '#1e40af';
+    }
+    if (bannerDates) {
+      bannerDates.textContent = `من ${currCycle.startDate} إلى ${currCycle.endDate}`;
+      bannerDates.style.background = '#dbeafe';
+      bannerDates.style.color = '#0f172a';
+    }
+    if (bannerSubtitle) bannerSubtitle.textContent = 'يظهر في هذا الجدول فقط حركات الشهر الحالي (من يوم 20 إلى يوم 20 الشهر القادم). الحركات السابقة محفوظة بأمان في الأرشيف.';
+    if (bannerAction) {
+      bannerAction.innerHTML = `
+        <button type="button" class="btn btn-sm" onclick="setRecordsViewMode('archive')" style="background:#ffffff; color:#1e40af; border:1px solid #93c5fd; font-weight:800; font-size:12px; border-radius:8px; padding:6px 12px; cursor:pointer;">
+          📂 فتح الأرشيف الشامل
+        </button>
+      `;
+    }
+    if (fFrom) fFrom.value = currCycle.startDate;
+    if (fTo) fTo.value = currCycle.endDate;
+    if (activeFilterBadge) activeFilterBadge.textContent = 'الدورة الحالية (20 إلى 20)';
+  } else {
+    // mode === 'archive'
+    if (archiveBtn) {
+      archiveBtn.style.background = '#0f766e';
+      archiveBtn.style.color = '#ffffff';
+      archiveBtn.style.boxShadow = '0 2px 4px rgba(15,118,110,0.25)';
+    }
+    if (currentBtn) {
+      currentBtn.style.background = 'transparent';
+      currentBtn.style.color = '#475569';
+      currentBtn.style.boxShadow = 'none';
+    }
+    if (banner) {
+      banner.style.background = '#f0fdfa';
+      banner.style.borderColor = '#99f6e4';
+    }
+    if (bannerIcon) bannerIcon.textContent = '📂';
+    if (bannerTitle) {
+      bannerTitle.textContent = 'أرشيف الإجازات الشامل:';
+      bannerTitle.style.color = '#0f766e';
+    }
+    if (bannerDates) {
+      bannerDates.textContent = 'كافة التواريخ والحركات المسجلة';
+      bannerDates.style.background = '#ccfbf1';
+      bannerDates.style.color = '#115e59';
+    }
+    if (bannerSubtitle) bannerSubtitle.textContent = 'أرشيف شامل لجميع الإجازات والغيابات التاريخية والنشطة. يمكنك الفلترة بالأيام أو اختيار أي دورة محددة.';
+    if (bannerAction) {
+      bannerAction.innerHTML = `
+        <button type="button" class="btn btn-sm" onclick="setRecordsViewMode('current_cycle')" style="background:#1e40af; color:#ffffff; border:none; font-weight:800; font-size:12px; border-radius:8px; padding:6px 12px; cursor:pointer;">
+          📅 العودة للدورة الحالية
+        </button>
+      `;
+    }
+    if (fFrom) fFrom.value = '';
+    if (fTo) fTo.value = '';
+    if (activeFilterBadge) activeFilterBadge.textContent = 'كامل الأرشيف (كل التواريخ)';
+  }
+
+  renderRecords();
+  renderWorkersStatsTable();
+}
+
+function setQuickDatePreset(preset) {
+  const fFrom = document.getElementById('filterFrom');
+  const fTo = document.getElementById('filterTo');
+  const badge = document.getElementById('activeFilterBadge');
+  const today = new Date();
+  const pad = n => String(n).padStart(2, '0');
+  const formatD = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+  if (preset === 'today') {
+    const todayStr = formatD(today);
+    if (fFrom) fFrom.value = todayStr;
+    if (fTo) fTo.value = todayStr;
+    if (badge) badge.textContent = `اليوم (${todayStr})`;
+  } else if (preset === 'yesterday_today') {
+    const yest = new Date(today);
+    yest.setDate(yest.getDate() - 1);
+    if (fFrom) fFrom.value = formatD(yest);
+    if (fTo) fTo.value = formatD(today);
+    if (badge) badge.textContent = 'أمس واليوم';
+  } else if (preset === 'last7') {
+    const d7 = new Date(today);
+    d7.setDate(d7.getDate() - 6);
+    if (fFrom) fFrom.value = formatD(d7);
+    if (fTo) fTo.value = formatD(today);
+    if (badge) badge.textContent = 'آخر 7 أيام';
+  } else if (preset === 'current_cycle') {
+    const curr = getMonthlyCycleRange(today);
+    if (fFrom) fFrom.value = curr.startDate;
+    if (fTo) fTo.value = curr.endDate;
+    if (badge) badge.textContent = 'دورة 20 الحالية';
+    if (currentRecordsViewMode !== 'current_cycle') {
+      setRecordsViewMode('current_cycle');
+      return;
+    }
+  } else if (preset === 'prev_cycle') {
+    const prev = getPreviousMonthlyCycleRange(today);
+    if (fFrom) fFrom.value = prev.startDate;
+    if (fTo) fTo.value = prev.endDate;
+    if (badge) badge.textContent = `دورة ${prev.startDate} إلى ${prev.endDate}`;
+  } else if (preset === 'all') {
+    if (fFrom) fFrom.value = '';
+    if (fTo) fTo.value = '';
+    if (badge) badge.textContent = 'كل التواريخ (الأرشيف)';
+    if (currentRecordsViewMode !== 'archive') {
+      setRecordsViewMode('archive');
+      return;
+    }
+  }
+
+  updateViewBannerOnDateFilter();
+  renderRecords();
+  renderWorkersStatsTable();
+}
+
+function onDateFilterInputChanged() {
+  const fFrom = document.getElementById('filterFrom');
+  const fTo = document.getElementById('filterTo');
+  const badge = document.getElementById('activeFilterBadge');
+  if (fFrom && fTo && fFrom.value && fTo.value) {
+    if (badge) badge.textContent = `مخصص (${fFrom.value} ⬅️ ${fTo.value})`;
+  } else if (fFrom && fFrom.value) {
+    if (badge) badge.textContent = `ابتداءً من (${fFrom.value})`;
+  } else if (fTo && fTo.value) {
+    if (badge) badge.textContent = `حتى (${fTo.value})`;
+  } else {
+    if (badge) badge.textContent = 'كل التواريخ';
+  }
+  updateViewBannerOnDateFilter();
+  renderRecords();
+  renderWorkersStatsTable();
+}
+
+function updateViewBannerOnDateFilter() {
+  const fFrom = document.getElementById('filterFrom')?.value;
+  const fTo = document.getElementById('filterTo')?.value;
+  const bannerDates = document.getElementById('viewModeBannerDates');
+  if (!bannerDates) return;
+  if (fFrom && fTo) {
+    bannerDates.textContent = `من ${fFrom} إلى ${fTo}`;
+  } else if (fFrom) {
+    bannerDates.textContent = `من ${fFrom} وما بعده`;
+  } else if (fTo) {
+    bannerDates.textContent = `حتى ${fTo}`;
+  } else {
+    bannerDates.textContent = 'كافة التواريخ والأيام';
+  }
+}
+
+function setStatsScope(scope) {
+  currentStatsScope = scope;
+  const curBtn = document.getElementById('statsScopeCurrentBtn');
+  const allBtn = document.getElementById('statsScopeAllBtn');
+  const badge = document.getElementById('statsScopeBadge');
+  const curr = getMonthlyCycleRange();
+
+  if (scope === 'current') {
+    if (curBtn) {
+      curBtn.style.background = '#1e40af';
+      curBtn.style.color = '#fff';
+    }
+    if (allBtn) {
+      allBtn.style.background = '#f1f5f9';
+      allBtn.style.color = '#475569';
+    }
+    if (badge) badge.textContent = `(حسب الدورة الحالية: ${curr.startDate} إلى ${curr.endDate})`;
+  } else {
+    if (allBtn) {
+      allBtn.style.background = '#0f766e';
+      allBtn.style.color = '#fff';
+    }
+    if (curBtn) {
+      curBtn.style.background = '#f1f5f9';
+      curBtn.style.color = '#475569';
+    }
+    if (badge) badge.textContent = `(الأرشيف الشامل: كافة التواريخ المسجلة)`;
+  }
+  renderWorkersStatsTable();
+}
+
 let currentRecordsSortOrder = 'desc'; // تنازلي (الأحدث أولاً) افتراضياً
 
 function setRecordsSortOrder(order) {
@@ -2675,11 +2989,13 @@ function getFilteredRecordsList() {
   const from = document.getElementById('filterFrom')?.value;
   const to = document.getElementById('filterTo')?.value;
   const filterWorker = document.getElementById('filterWorker')?.value;
+
   const filtered = dbRecords.filter(r => {
-    let d = r.dateFrom || r.date;
-    if (!d) return false;
-    if (from && d < from) return false;
-    if (to && d > to) return false;
+    const rStart = r.dateFrom || r.date;
+    const rEnd = r.dateTo || r.dateFrom || r.date;
+    if (!rStart) return false;
+    if (from && rEnd < from) return false;
+    if (to && rStart > to) return false;
     if (filterWorker && r.worker !== filterWorker) return false;
     return true;
   });
@@ -2734,8 +3050,34 @@ function renderRecords() {
   const filtered = getFilteredRecordsList();
   updateSelectedRecordsBadge();
 
+  // تحديث عدادات الشارات واللافتة
+  const countBadge = document.getElementById('viewModeBannerCount');
+  if (countBadge) {
+    countBadge.textContent = `${filtered.length} حركة`;
+  }
+  const filteredLabel = document.getElementById('recordsFilteredCountLabel');
+  if (filteredLabel) {
+    filteredLabel.textContent = `المطابق: (${filtered.length} حركة من أصل ${dbRecords.length})`;
+  }
+  const archiveCountBadge = document.getElementById('archiveCountBadge');
+  if (archiveCountBadge) {
+    archiveCountBadge.textContent = `(كافة التواريخ: ${dbRecords.length})`;
+  }
+
+  // حساب عدد حركات الدورة الحالية بدقة
+  const curr = getMonthlyCycleRange();
+  const currCycleCount = dbRecords.filter(r => {
+    const s = r.dateFrom || r.date;
+    const e = r.dateTo || r.dateFrom || r.date;
+    return s && e >= curr.startDate && s <= curr.endDate;
+  }).length;
+  const currentCycleBadge = document.getElementById('currentCycleBadge');
+  if (currentCycleBadge) {
+    currentCycleBadge.textContent = `(الدورة: ${currCycleCount} حركة)`;
+  }
+
   if (filtered.length === 0) {
-    container.innerHTML = '<p style="text-align:center; color:#94a3b8; padding:30px 10px;">لا توجد حركات مسجلة حالياً.</p>';
+    container.innerHTML = '<p style="text-align:center; color:#94a3b8; padding:30px 10px; font-weight:700;">لا توجد حركات مسجلة مطابقة لهذه الفترة أو الفلتر المحدد.</p>';
     return;
   }
 
@@ -3009,7 +3351,16 @@ function toggleWorkersStatsView() {
 }
 
 function calculateWorkerStats(workerName) {
-  const workerRecs = dbRecords.filter(r => r.worker === workerName);
+  let sourceList = dbRecords;
+  if (currentStatsScope === 'current') {
+    const curr = getMonthlyCycleRange();
+    sourceList = dbRecords.filter(r => {
+      const s = r.dateFrom || r.date;
+      const e = r.dateTo || r.dateFrom || r.date;
+      return s && e >= curr.startDate && s <= curr.endDate;
+    });
+  }
+  const workerRecs = sourceList.filter(r => r.worker === workerName);
   let absences = 0;
   let leaves = 0;
   let times = 0;
@@ -3209,13 +3560,28 @@ function approveSelectedRecordsBatch() {
 }
 
 function clearFilters() {
-  const fFrom = document.getElementById('filterFrom');
-  const fTo = document.getElementById('filterTo');
   const fWorker = document.getElementById('filterWorker');
-  if (fFrom) fFrom.value = '';
-  if (fTo) fTo.value = '';
   if (fWorker) fWorker.value = '';
+  
+  if (currentRecordsViewMode === 'current_cycle') {
+    const curr = getMonthlyCycleRange();
+    const fFrom = document.getElementById('filterFrom');
+    const fTo = document.getElementById('filterTo');
+    if (fFrom) fFrom.value = curr.startDate;
+    if (fTo) fTo.value = curr.endDate;
+    const badge = document.getElementById('activeFilterBadge');
+    if (badge) badge.textContent = 'الدورة الحالية (20 إلى 20)';
+  } else {
+    const fFrom = document.getElementById('filterFrom');
+    const fTo = document.getElementById('filterTo');
+    if (fFrom) fFrom.value = '';
+    if (fTo) fTo.value = '';
+    const badge = document.getElementById('activeFilterBadge');
+    if (badge) badge.textContent = 'كامل الأرشيف (كل التواريخ)';
+  }
+  updateViewBannerOnDateFilter();
   setRecordsSortOrder('desc');
+  renderWorkersStatsTable();
 }
 
 // الإحصائيات
@@ -3301,16 +3667,23 @@ function calcDays() {
 }
 
 function exportToExcel() {
-  let csv = "\uFEFFالاسم,المسمى الوظيفي,نوع الحركة,من تاريخ,إلى تاريخ,الأيام,الملاحظات,المسؤول\n";
-  dbRecords.forEach(r => {
+  const listToExport = getFilteredRecordsList();
+  if (listToExport.length === 0) {
+    return alert('لا توجد حركات مسجلة في النطاق الحالي لتصديرها!');
+  }
+  let csv = "\uFEFFالاسم,المسمى الوظيفي,نوع الحركة,من تاريخ,إلى تاريخ,الأيام,الملاحظات,المسؤول,حالة الاعتماد\n";
+  listToExport.forEach(r => {
     let toD = r.dateTo || r.dateFrom;
     let n = (r.notes || '').replace(/,/g, '،').replace(/"/g, '""');
-    csv += `"${r.worker}","${r.role || ''}","${r.type}","${r.dateFrom}","${toD}","${r.days}","${n}","${r.addedBy || 'admin'}"\n`;
+    const approval = r.status === 'approved' ? `معتمد (${r.approvedBy || 'بلال طلال'})` : 'قيد الانتظار';
+    csv += `"${r.worker}","${r.role || ''}","${r.type}","${r.dateFrom || r.date}","${toD}","${r.days}","${n}","${r.addedBy || 'admin'}","${approval}"\n`;
   });
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `سجل_الغيابات_${new Date().toISOString().slice(0,10)}.csv`;
+  const fFrom = document.getElementById('filterFrom')?.value || 'البداية';
+  const fTo = document.getElementById('filterTo')?.value || 'النهاية';
+  a.download = `سجل_الحركات_من_${fFrom}_إلى_${fTo}.csv`;
   a.click();
 }
 
